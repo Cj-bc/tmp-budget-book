@@ -72,4 +72,12 @@ class SpendingCalendarTest {
         assertEquals(6, weeks.size)
         assertEquals(listOf(null, null, null, null, null, null, 1), weeks.first())
     }
+
+    @Test
+    fun monthIndicesAreConsecutiveAcrossYears() {
+        val index = monthIndex(december)
+        assertEquals(december, monthAt(index))
+        assertEquals(YearMonth(2027, 1), monthAt(index + 1))
+        assertEquals(YearMonth(2026, 11), monthAt(index - 1))
+    }
 }

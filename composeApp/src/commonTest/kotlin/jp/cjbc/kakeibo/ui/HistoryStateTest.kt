@@ -63,4 +63,20 @@ class HistoryStateTest {
         unlimited.showMonth(november)
         assertNull(unlimited.filter.month)
     }
+
+    @Test
+    fun goesBackToTodayFromAnotherDayOrMonth() {
+        val state = state()
+        assertTrue(state.isOnToday)
+        state.toggleDay(LocalDate(2026, 12, 5))
+        assertFalse(state.isOnToday)
+        state.showToday()
+        assertTrue(state.isOnToday)
+
+        state.showMonth(november)
+        assertFalse(state.isOnToday)
+        state.showToday()
+        assertEquals(december, state.calendarMonth)
+        assertTrue(state.isOnToday)
+    }
 }

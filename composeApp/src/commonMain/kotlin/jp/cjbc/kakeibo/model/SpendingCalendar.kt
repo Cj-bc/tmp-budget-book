@@ -3,6 +3,7 @@ package jp.cjbc.kakeibo.model
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.number
 import kotlinx.datetime.yearMonth
 
 /** How much was spent in a day, in the steps the calendar shades days with. */
@@ -39,6 +40,12 @@ fun dayTotals(transactions: List<Transaction>, month: YearMonth): List<DayTotals
         )
     }
 }
+
+/** The position of [month] among all months, counted from January of year 0. */
+fun monthIndex(month: YearMonth): Int = month.year * 12 + month.month.number - 1
+
+/** The month at [index], as given by [monthIndex]. */
+fun monthAt(index: Int): YearMonth = YearMonth(index / 12, index % 12 + 1)
 
 /** [days], the days of a month in order, as weeks from Sunday to Saturday; `null` is outside the month. */
 fun calendarWeeks(days: List<DayTotals>): List<List<DayTotals?>> {

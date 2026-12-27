@@ -32,6 +32,9 @@ class HistoryState(month: YearMonth?, private val currentDate: () -> LocalDate =
     var selectedDay by mutableStateOf(initialDay(calendarMonth))
         private set
 
+    /** Whether the calendar has today selected, as it opens. */
+    val isOnToday: Boolean get() = selectedDay == currentDate()
+
     /** Searching goes through every month, so it uses the list. */
     val showsList: Boolean get() = prefersList || searching
 
@@ -51,6 +54,8 @@ class HistoryState(month: YearMonth?, private val currentDate: () -> LocalDate =
         if (filter.month != null) filter = filter.copy(month = month)
         selectedDay = initialDay(month)
     }
+
+    fun showToday() = showMonth(currentDate().yearMonth)
 
     /** Selects [date], or the whole month if it is selected already. */
     fun toggleDay(date: LocalDate) {

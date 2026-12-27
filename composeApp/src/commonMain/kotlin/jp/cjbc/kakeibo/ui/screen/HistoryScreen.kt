@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -45,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import jp.cjbc.kakeibo.data.Ledger
 import jp.cjbc.kakeibo.model.Category
@@ -54,6 +57,7 @@ import jp.cjbc.kakeibo.model.LedgerData
 import jp.cjbc.kakeibo.model.Transaction
 import jp.cjbc.kakeibo.model.activeFunds
 import jp.cjbc.kakeibo.model.categoryName
+import jp.cjbc.kakeibo.model.currentMonth
 import jp.cjbc.kakeibo.model.dayTotals
 import jp.cjbc.kakeibo.model.expenseCategory
 import jp.cjbc.kakeibo.model.fund
@@ -66,6 +70,7 @@ import jp.cjbc.kakeibo.resources.back
 import jp.cjbc.kakeibo.resources.deleted_message
 import jp.cjbc.kakeibo.resources.entry_auto_badge
 import jp.cjbc.kakeibo.resources.entry_paid_from
+import jp.cjbc.kakeibo.resources.entry_today
 import jp.cjbc.kakeibo.resources.history_all
 import jp.cjbc.kakeibo.resources.history_category
 import jp.cjbc.kakeibo.resources.history_clear_filters
@@ -96,6 +101,8 @@ import jp.cjbc.kakeibo.ui.component.FundDot
 import jp.cjbc.kakeibo.ui.component.SpendingCalendar
 import jp.cjbc.kakeibo.ui.component.SwipeToDelete
 import jp.cjbc.kakeibo.ui.component.amountColor
+import jp.cjbc.kakeibo.ui.component.animateToMonth
+import jp.cjbc.kakeibo.ui.component.rememberMonthPagerState
 import jp.cjbc.kakeibo.ui.icon.AppIcons
 import jp.cjbc.kakeibo.ui.theme.AppShapes
 import jp.cjbc.kakeibo.ui.theme.AppSpacing
@@ -105,8 +112,7 @@ import jp.cjbc.kakeibo.util.formatLongDate
 import jp.cjbc.kakeibo.util.formatYearMonth
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.minusMonth
-import kotlinx.datetime.plusMonth
+import kotlinx.datetime.YearMonth
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -125,6 +131,7 @@ internal fun HistoryScreen(
     val data = ledger.data
     val state = route.state
     val filter = state.filter
+    val pager = rememberMonthPagerState(state.calendarMonth)
     val scope = rememberCoroutineScope()
 
     /** "Lunch -¥800": the memo, or else the category, and the amount. */
@@ -155,6 +162,13 @@ internal fun HistoryScreen(
 
     Column(Modifier.fillMaxSize()) {
         AppTopBar(stringResource(Res.string.history_title), navigator::back, stringResource(Res.string.back)) {
+            if (!state.showsList && !state.isOnToday) {
+                AppChip(stringResource(Res.string.entry_today), selected = false, onClick = {
+                    // Within the month there is nothing to slide; otherwise today is selected on getting there.
+                    if (state.calendarMonth == currentMonth()) state.showToday()
+                    scope.launch { pager.animateToMonth(currentMonth()) }
+                })
+            }
             if (!state.searching) {
                 if (state.prefersList) {
                     AppIconButton(AppIcons.Calendar, stringResource(Res.string.history_show_calendar)) { state.prefersList = false }
@@ -174,7 +188,7 @@ internal fun HistoryScreen(
         if (state.showsList) {
             HistoryList(data, state, dayRecords)
         } else {
-            HistoryCalendar(data, state, dayRecords)
+            HistoryCalendar(data, state, pager, dayRecords)
         }
     }
 }
@@ -197,27 +211,41 @@ private fun HistoryList(data: LedgerData, state: HistoryState, dayRecords: @Comp
     }
 }
 
-/** The calendar of a month, over the records of the selected day or else of the whole month. */
+/** Below this height the calendar would leave too little room for the records to scroll under it. */
+private val MinHeightForFixedCalendar = 480.dp
+
+/**
+ * The calendar of a month, over the records of the selected day or else of the whole month. Only
+ * the records scroll, unless the screen is too low for that, as on a phone held sideways.
+ */
 @Composable
-private fun HistoryCalendar(data: LedgerData, state: HistoryState, dayRecords: @Composable (List<Transaction>) -> Unit) {
-    val month = state.calendarMonth
+private fun HistoryCalendar(
+    data: LedgerData,
+    state: HistoryState,
+    pager: PagerState,
+    dayRecords: @Composable (List<Transaction>) -> Unit,
+) {
     val selected = state.selectedDay
-    val filter = state.filter.copy(month = month)
-    val transactions = data.transactions.filter { filter.matches(it, data::categoryName) }
-    val totals = dayTotals(transactions, month)
+    val filter = state.filter
+
+    fun transactionsIn(month: YearMonth) =
+        data.transactions.filter { filter.copy(month = month).matches(it, data::categoryName) }
+
+    val transactions = transactionsIn(state.calendarMonth)
+    val totals = dayTotals(transactions, state.calendarMonth)
     val days = groupByDay(transactions)
-    HistoryColumn {
-        item(key = "calendar") {
-            SpendingCalendar(
-                month = month,
-                days = totals,
-                today = today(),
-                selected = selected,
-                onSelect = state::toggleDay,
-                onPreviousMonth = { state.showMonth(month.minusMonth()) },
-                onNextMonth = { state.showMonth(month.plusMonth()) },
-            )
-        }
+    val calendar: @Composable () -> Unit = {
+        SpendingCalendar(
+            pager = pager,
+            days = { dayTotals(transactionsIn(it), it) },
+            today = today(),
+            selected = selected,
+            onSelect = state::toggleDay,
+            // Reported on opening too, when the selected day must stay.
+            onMonthChange = { if (it != state.calendarMonth) state.showMonth(it) },
+        )
+    }
+    val records: LazyListScope.() -> Unit = {
         if (selected == null) {
             items(days, key = { it.date.toString() }) { DayGroup(it, dayRecords) }
             if (days.isEmpty()) item(key = "empty") { EmptyState(stringResource(Res.string.history_empty_month)) }
@@ -235,13 +263,27 @@ private fun HistoryCalendar(data: LedgerData, state: HistoryState, dayRecords: @
             }
         }
     }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxHeight < MinHeightForFixedCalendar) {
+            HistoryColumn {
+                item(key = "calendar") { calendar() }
+                records()
+            }
+        } else {
+            Column {
+                Box(Modifier.padding(horizontal = AppSpacing.Screen)) { calendar() }
+                // Another day's or month's records start from their top.
+                key(state.calendarMonth, selected) { HistoryColumn(topPadding = 12.dp, content = records) }
+            }
+        }
+    }
 }
 
 @Composable
-private fun HistoryColumn(content: LazyListScope.() -> Unit) {
+private fun HistoryColumn(topPadding: Dp = 0.dp, content: LazyListScope.() -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = AppSpacing.Screen, end = AppSpacing.Screen, bottom = 16.dp),
+        contentPadding = PaddingValues(start = AppSpacing.Screen, top = topPadding, end = AppSpacing.Screen, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )

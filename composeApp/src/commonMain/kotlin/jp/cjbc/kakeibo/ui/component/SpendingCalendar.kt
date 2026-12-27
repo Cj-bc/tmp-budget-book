@@ -1,5 +1,6 @@
 package jp.cjbc.kakeibo.ui.component
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,9 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import jp.cjbc.kakeibo.model.DayTotals
 import jp.cjbc.kakeibo.model.SpendingLevel
 import jp.cjbc.kakeibo.model.calendarWeeks
+import jp.cjbc.kakeibo.model.monthAt
+import jp.cjbc.kakeibo.model.monthIndex
 import jp.cjbc.kakeibo.resources.Res
 import jp.cjbc.kakeibo.resources.expense
 import jp.cjbc.kakeibo.resources.history_calendar_day
@@ -48,6 +59,7 @@ import jp.cjbc.kakeibo.ui.theme.AppTheme
 import jp.cjbc.kakeibo.util.formatAmount
 import jp.cjbc.kakeibo.util.formatLongDate
 import jp.cjbc.kakeibo.util.formatYearMonth
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import org.jetbrains.compose.resources.stringArrayResource
@@ -56,32 +68,56 @@ import org.jetbrains.compose.resources.stringResource
 private val CellShape = RoundedCornerShape(8.dp)
 private val CellGap = 2.dp
 
+/** The months the calendar can go through: the years 0 to 9999. */
+private const val MONTHS = 10_000 * 12
+
+/** The page of the calendar that shows [month] first. */
+@Composable
+internal fun rememberMonthPagerState(month: YearMonth): PagerState =
+    rememberPagerState(initialPage = monthIndex(month)) { MONTHS }
+
+/** Slides the calendar to [month]. */
+internal suspend fun PagerState.animateToMonth(month: YearMonth) = animateScrollToPage(monthIndex(month))
+
 /**
- * [month] as a card: its totals, and a grid of [days] showing what was spent on each, shaded by
- * how much that is, with any income under it.
+ * A month as a card: its totals, and a grid of its days showing what was spent on each, shaded by
+ * how much that is, with any income under it. Swiping the grid goes to another month. The month
+ * shown is always [pager]'s, which reports it to [onMonthChange]; [days] gives any month's days.
  */
 @Composable
 internal fun SpendingCalendar(
-    month: YearMonth,
-    days: List<DayTotals>,
+    pager: PagerState,
+    days: (YearMonth) -> List<DayTotals>,
     today: LocalDate,
     selected: LocalDate?,
     onSelect: (LocalDate) -> Unit,
-    onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit,
+    onMonthChange: (YearMonth) -> Unit,
 ) {
     val colors = AppTheme.colors
+    val scope = rememberCoroutineScope()
+    val month = monthAt(pager.currentPage)
+    val totals = days(month)
+    val currentOnMonthChange by rememberUpdatedState(onMonthChange)
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.currentPage }.collect { currentOnMonthChange(monthAt(it)) }
+    }
+
+    // From the target, so that quick taps each go a month further.
+    fun turn(months: Int) {
+        scope.launch { pager.animateScrollToPage(pager.targetPage + months) }
+    }
+
     Column(
         Modifier.fillMaxWidth().background(colors.surface, AppShapes.Card).padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(CellGap),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AppIconButton(AppIcons.ChevronLeft, stringResource(Res.string.history_previous_month), onPreviousMonth)
+            AppIconButton(AppIcons.ChevronLeft, stringResource(Res.string.history_previous_month)) { turn(-1) }
             Text(formatYearMonth(month), style = AppTheme.type.month, maxLines = 1)
-            AppIconButton(AppIcons.ChevronRight, stringResource(Res.string.history_next_month), onNextMonth)
+            AppIconButton(AppIcons.ChevronRight, stringResource(Res.string.history_next_month)) { turn(1) }
             Column(Modifier.weight(1f).padding(end = 8.dp), horizontalAlignment = Alignment.End) {
-                MonthTotal(stringResource(Res.string.expense), days.sumOf { it.expense }, colors.onSurface)
-                MonthTotal(stringResource(Res.string.income), days.sumOf { it.income }, colors.positive)
+                MonthTotal(stringResource(Res.string.expense), totals.sumOf { it.expense }, colors.onSurface)
+                MonthTotal(stringResource(Res.string.income), totals.sumOf { it.income }, colors.positive)
             }
         }
         Row(Modifier.fillMaxWidth()) {
@@ -91,6 +127,16 @@ internal fun SpendingCalendar(
                 Text(it, Modifier.weight(1f), style = AppTheme.type.badge, color = colors.onSurfaceMuted, textAlign = TextAlign.Center)
             }
         }
+        // Months take four to six weeks.
+        HorizontalPager(pager, Modifier.fillMaxWidth().animateContentSize(), verticalAlignment = Alignment.Top) { page ->
+            MonthGrid(days(monthAt(page)), today, selected, onSelect)
+        }
+    }
+}
+
+@Composable
+private fun MonthGrid(days: List<DayTotals>, today: LocalDate, selected: LocalDate?, onSelect: (LocalDate) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(CellGap)) {
         calendarWeeks(days).forEach { week ->
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min),
