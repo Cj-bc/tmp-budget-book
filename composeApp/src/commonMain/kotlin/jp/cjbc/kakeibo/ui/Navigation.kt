@@ -17,8 +17,10 @@ enum class Tab { ENTRY, FUNDS, RECURRING, ANALYTICS }
 
 /** A screen opened over the tabs, with a back arrow. */
 sealed interface Route {
-    /** The history, showing only [month] if given. */
-    data class History(val month: YearMonth? = null) : Route
+    /** The history, opened on [month] if given. */
+    class History(month: YearMonth? = null) : Route {
+        val state = HistoryState(month)
+    }
 
     /** The entry screen editing the transaction [id]. */
     data class Edit(val id: TransactionId) : Route

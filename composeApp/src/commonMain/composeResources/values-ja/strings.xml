@@ -124,6 +124,16 @@
     <string name="history_empty">まだ記録がありません</string>
     <string name="history_empty_filtered">条件に合う記録がありません</string>
     <string name="history_clear_filters">絞り込みを解除</string>
+    <string name="history_show_list">一覧で表示</string>
+    <string name="history_show_calendar">カレンダーで表示</string>
+    <string name="history_previous_month">前の月</string>
+    <string name="history_next_month">次の月</string>
+    <string name="history_day_spent">この日の支出</string>
+    <string name="history_spent_so_far">1日からの累計</string>
+    <string name="history_empty_day">この日の記録はありません</string>
+    <string name="history_empty_month">この月の記録はありません</string>
+    <!-- %1$s is the date, %2$s what was spent and %3$s what was received. -->
+    <string name="history_calendar_day">%1$s、支出 %2$s、収入 %3$s</string>
 
     <!-- Income allocation -->
     <string name="allocate_title">収入の配分</string>
