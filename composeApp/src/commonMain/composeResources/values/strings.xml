@@ -124,6 +124,16 @@
     <string name="history_empty">No records yet</string>
     <string name="history_empty_filtered">No records match</string>
     <string name="history_clear_filters">Clear filters</string>
+    <string name="history_show_list">Show as a list</string>
+    <string name="history_show_calendar">Show as a calendar</string>
+    <string name="history_previous_month">Previous month</string>
+    <string name="history_next_month">Next month</string>
+    <string name="history_day_spent">Spent</string>
+    <string name="history_spent_so_far">Month to date</string>
+    <string name="history_empty_day">No records on this day</string>
+    <string name="history_empty_month">No records in this month</string>
+    <!-- %1$s is the date, %2$s what was spent and %3$s what was received. -->
+    <string name="history_calendar_day">%1$s, spent %2$s, received %3$s</string>
 
     <!-- Income allocation -->
     <string name="allocate_title">Allocate income</string>
